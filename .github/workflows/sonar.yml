@@ -1,7 +1,7 @@
 # Copy this file to .github/workflows/sonar.yml in the target fork (see README.md).
 #
-# It runs the tests and a SonarQube Cloud scan for every fix branch the workers push, and for
-# pull requests. The Verifier waits for the analysis of the exact commit it pushed.
+# It runs the tests and a SonarQube Cloud scan for main (the Planner reads its issues), for every
+# fix branch the workers push, and for pull requests. The Verifier waits for the analysis of the exact commit it pushed.
 #
 # Tests run with `npx mocha`. Never use `npm test` here: in caolan/async it runs eslint --fix.
 name: SonarQube
@@ -9,6 +9,7 @@ name: SonarQube
 on:
   push:
     branches:
+      - main
       - "fix/**"
   pull_request:
     types: [opened, synchronize, reopened]
@@ -43,13 +44,23 @@ jobs:
       # A push to a fix branch is analysed as that branch. The revision is the pushed commit, which
       # is what the Verifier looks for in project_analyses/search.
       - name: SonarQube scan (branch)
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref_name != 'main' }}
         uses: SonarSource/sonarqube-scan-action@v5
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           args: >
             -Dsonar.branch.name=${{ github.ref_name }}
+            -Dsonar.scm.revision=${{ github.sha }}
+
+      # main is the project's main branch: scanned without sonar.branch.name.
+      - name: SonarQube scan (main)
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref_name == 'main' }}
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
             -Dsonar.scm.revision=${{ github.sha }}
 
       # A pull request is analysed as a pull request. The scanner reads the PR number and the
